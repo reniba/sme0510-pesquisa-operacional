@@ -190,3 +190,137 @@ def varrer_pareto_comparativo(env, p_max=15, seed=42, n_sementes=5, mclp=None, *
         lin["res_mclp"], lin["res_kmeans"] = rm, rk
         saida.append(lin)
     return saida
+
+
+# ---------------------------------------------------------------------------
+# Relaxação linear (limite superior) e heurísticas construtiva + melhoria
+# ---------------------------------------------------------------------------
+def resolver_relaxacao(env, p, tempo_limite=None):
+    """Relaxação linear do MCLP: mesmas restrições, com x e y contínuos em [0, 1].
+    O valor é um limite superior para o ótimo inteiro; variáveis fracionárias na
+    solução indicam que o CBC precisará ramificar (branch-and-bound)."""
+    I, J = range(len(env.I_coords)), range(len(env.J_coords))
+    cobertaveis = [i for i in I if env.N[i]]
+    prob = pulp.LpProblem(f"MCLP_LP_p{p}", pulp.LpMaximize)
+    x = pulp.LpVariable.dicts("x", J, 0, 1)
+    y = pulp.LpVariable.dicts("y", cobertaveis, 0, 1)
+    prob += pulp.lpSum(env.a[i] * y[i] for i in cobertaveis)
+    for i in cobertaveis:
+        prob += pulp.lpSum(x[j] for j in env.N[i]) >= y[i]
+    prob += pulp.lpSum(x[j] for j in J) <= p
+    t0 = time.perf_counter()
+    prob.solve(pulp.PULP_CBC_CMD(msg=False, timeLimit=tempo_limite))
+    dt = time.perf_counter() - t0
+    status = pulp.LpStatus[prob.status]
+    if status != "Optimal":
+        raise RuntimeError(f"Relaxação sem solução ótima (p={p}): {status}")
+    frac = lambda v: 1e-6 < v < 1 - 1e-6
+    xs = [x[j].value() for j in J]
+    return {
+        "p": p, "tempo_s": dt, "status": status,
+        "cob_total_pct": 100.0 * pulp.value(prob.objective) / sum(env.a),
+        "n_x_frac": sum(1 for v in xs if frac(v)),
+        "n_y_frac": sum(1 for i in cobertaveis if frac(y[i].value())),
+        "soma_x": float(sum(xs)),
+        "x_valores": {j: float(v) for j, v in zip(J, xs) if v > 1e-6},  # candidato -> valor de x na relaxação
+    }
+
+
+def _matriz_cobertura(env):
+    """A[i, j] = True se o candidato j cobre o ponto i (mesma informação de env.N)."""
+    A = np.zeros((len(env.I_coords), len(env.J_coords)), dtype=bool)
+    for i, n in enumerate(env.N):
+        A[i, n] = True
+    return A
+
+
+def resolver_guloso(env, p, busca_local=False, max_iter=10_000):
+    """Heurística construtiva gulosa (Church e ReVelle, 1974: "greedy adding"): a cada
+    passo, instala o sensor que mais aumenta o peso coberto. Com `busca_local=True`,
+    aplica em seguida uma heurística de melhoria por troca (1-swap, melhor melhoria):
+    tira um sensor e põe outro enquanto alguma troca aumentar a cobertura."""
+    t0 = time.perf_counter()
+    A = _matriz_cobertura(env)
+    a = np.asarray(env.a, float)
+    Af = A.astype(float)
+    sel = []
+    coberto = np.zeros(len(a), dtype=bool)
+    for _ in range(p):  # fase construtiva
+        ganho = (a * ~coberto) @ Af
+        ganho[sel] = -1.0
+        j = int(np.argmax(ganho))
+        if ganho[j] <= 1e-9:  # nada mais a cobrir: usa menos de p sensores
+            break
+        sel.append(j)
+        coberto |= A[:, j]
+    trocas = 0
+    if busca_local and sel:  # fase de melhoria
+        cont = A[:, sel].sum(axis=1)
+        valor = float(a @ (cont > 0))
+        for _ in range(max_iter):
+            melhor = (1e-9, None, None)
+            for k, s in enumerate(sel):
+                base = cont - A[:, s]
+                cob_base = base > 0
+                ganho = (a * ~cob_base) @ Af
+                ganho[sel] = -1.0
+                j = int(np.argmax(ganho))
+                delta = float(a @ cob_base) + ganho[j] - valor
+                if delta > melhor[0]:
+                    melhor = (delta, k, j)
+            if melhor[1] is None:
+                break
+            _, k, j = melhor
+            cont = cont - A[:, sel[k]] + A[:, j]
+            sel[k] = j
+            valor = float(a @ (cont > 0))
+            trocas += 1
+    cob = _cobertos(env, sel)
+    return {
+        "p": p, "tempo_s": time.perf_counter() - t0, "otimo": False, "n_trocas": trocas,
+        "status": "Heuristic (guloso + troca)" if busca_local else "Heuristic (guloso)",
+        "idx_sensores": list(sel), "sensores": [env.J_coords[j] for j in sel],
+        "cobertos": cob, **_metricas(env, cob),
+    }
+
+
+def _ler_log_cbc(caminho):
+    """Extrai do log do CBC o número de nós do branch-and-bound e de iterações do simplex."""
+    import re
+    texto = open(caminho, encoding="utf-8", errors="replace").read()
+    nos = re.findall(r"Enumerated nodes:\s+(\d+)", texto)
+    it = re.findall(r"Total iterations:\s+(\d+)", texto)
+    return (int(nos[-1]) if nos else None), (int(it[-1]) if it else None)
+
+
+def resolver_mclp_com_log(env, p, tempo_limite=None):
+    """Igual a resolver_mclp, mas grava o log do CBC num arquivo temporário e devolve
+    também `n_nos` (nós explorados no branch-and-bound) e `n_iteracoes` (simplex)."""
+    import os
+    import tempfile
+    I, J = range(len(env.I_coords)), range(len(env.J_coords))
+    cobertaveis = [i for i in I if env.N[i]]
+    prob = pulp.LpProblem(f"MCLP_p{p}", pulp.LpMaximize)
+    x = pulp.LpVariable.dicts("x", J, cat="Binary")
+    y = pulp.LpVariable.dicts("y", cobertaveis, cat="Binary")
+    prob += pulp.lpSum(env.a[i] * y[i] for i in cobertaveis)
+    for i in cobertaveis:
+        prob += pulp.lpSum(x[j] for j in env.N[i]) >= y[i]
+    prob += pulp.lpSum(x[j] for j in J) <= p
+    fd, log = tempfile.mkstemp(suffix=".log", prefix="cbc_")
+    os.close(fd)
+    try:
+        t0 = time.perf_counter()
+        prob.solve(pulp.PULP_CBC_CMD(msg=False, timeLimit=tempo_limite, logPath=log))
+        dt = time.perf_counter() - t0
+        n_nos, n_it = _ler_log_cbc(log)
+    finally:
+        os.remove(log)
+    escolhidos = [j for j in J if x[j].value() > 0.5]
+    cob = _cobertos(env, escolhidos)
+    return {
+        "p": p, "tempo_s": dt, "status": pulp.LpStatus[prob.status],
+        "otimo": prob.sol_status == pulp.LpSolutionOptimal, "n_nos": n_nos, "n_iteracoes": n_it,
+        "idx_sensores": escolhidos, "sensores": [env.J_coords[j] for j in escolhidos],
+        "cobertos": cob, **_metricas(env, cob),
+    }

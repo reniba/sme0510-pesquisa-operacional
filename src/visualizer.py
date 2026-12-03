@@ -303,3 +303,95 @@ def plotar_comparacao_manual(env, solucoes, linhas, caminho_saida):
                   f"{tot['Manual (grupo)']:.1f}% · {tot['K-Means']:.1f}% · {tot['MCLP (ótimo)']:.1f}%").replace(".", ","),
                  fontsize=16, fontweight="bold")
     fig.tight_layout(rect=(0, 0, 1, .96)); fig.savefig(caminho_saida, dpi=300, bbox_inches="tight"); plt.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# Relaxação linear e heurísticas (construtiva gulosa, busca local, K-Means)
+# ---------------------------------------------------------------------------
+def plotar_relaxacao_heuristicas(linhas, caminho_saida):
+    """Esquerda: cobertura x p (limite da relaxação, ótimo e heurísticas).
+    Direita: distância de cada heurística ao ótimo e gap da relaxação, em p.p."""
+    ps = [r["p"] for r in linhas]
+    col = lambda k: [r[k] for r in linhas]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(17, 6.5))
+    a1.plot(ps, col("cob_relaxacao_pct"), ":", color="black", lw=1.8, label="Relaxação linear (limite superior)")
+    a1.plot(ps, col("cob_mclp_pct"), "-o", color="tab:green", lw=2.6, ms=5, label="MCLP (ótimo, CBC)")
+    a1.plot(ps, col("cob_guloso_troca_pct"), "-s", color="tab:purple", lw=1.8, ms=4, label="Guloso + busca local (troca)")
+    a1.plot(ps, col("cob_guloso_pct"), "--^", color="tab:orange", lw=1.5, ms=4, label="Guloso (construtivo)")
+    a1.plot(ps, col("cob_kmeans_pct"), "--D", color="tab:blue", lw=1.3, ms=3, label="K-Means + snapping")
+    a1.set_ylim(0, 105); a1.set_ylabel("Cobertura ponderada (%)"); a1.set_title("Cobertura por número de sensores")
+    a2.axhline(0, color="gray", lw=1)
+    a2.plot(ps, col("dist_kmeans_pp"), "--D", color="tab:blue", lw=1.3, ms=3, label="K-Means")
+    a2.plot(ps, col("dist_guloso_pp"), "--^", color="tab:orange", lw=1.5, ms=4, label="Guloso")
+    a2.plot(ps, col("dist_guloso_troca_pp"), "-s", color="tab:purple", lw=1.8, ms=4, label="Guloso + troca")
+    a2.bar(ps, col("gap_integralidade_pp"), color="gray", alpha=.45, label="Relaxação − ótimo (gap)")
+    a2.set_ylabel("Pontos percentuais abaixo do ótimo"); a2.set_title("Distância ao ótimo")
+    for ax in (a1, a2):
+        ax.set_xlabel("Número máximo de sensores $p$"); ax.set_xticks(ps); ax.grid(ls="--", alpha=.5)
+        ax.legend(loc="lower right" if ax is a1 else "upper right", fontsize=9)
+    fig.suptitle("Relaxação linear, ótimo inteiro e heurísticas — salão do RU (malha de 1 m, SHT31)",
+                 fontsize=14, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, .95)); fig.savefig(caminho_saida, dpi=300, bbox_inches="tight"); plt.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# Relaxação linear na planta e esforço do branch-and-bound
+# ---------------------------------------------------------------------------
+def plotar_relaxacao_planta(env, lp, res_mclp, caminho_saida):
+    """Esquerda: valores de x da relaxação linear (círculos com tamanho e cor pelo valor).
+    Direita: solução ótima inteira com o mesmo p."""
+    from matplotlib import cm, colors
+    p = res_mclp["p"]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(22, 4 + 5.2 * env.comprimento / 26))
+    vals = lp["x_valores"]
+    n_frac = lp["n_x_frac"]
+    _desenhar_planta_ru(a1, env, None, titulo=(f"Relaxação linear — p = {p}\n"
+                        f"{len(vals)} locais com x > 0 ({n_frac} fracionários), somando {sum(vals.values()):.0f}; "
+                        f"cobertura {lp['cob_total_pct']:.2f}% (limite superior)").replace(".", ","))
+    norma = colors.Normalize(vmin=0, vmax=1)
+    mapa = plt.get_cmap("Purples")
+    js = sorted(vals, key=lambda j: vals[j])
+    xs = [env.J_coords[j][0] for j in js]; ys = [env.J_coords[j][1] for j in js]
+    vs = [vals[j] for j in js]
+    sc = a1.scatter(xs, ys, s=[30 + 520 * v for v in vs], c=vs, cmap=mapa, norm=norma, ec="k", lw=.6, zorder=8)
+    fig.colorbar(sc, ax=a1, orientation="horizontal", fraction=.04, pad=.08, shrink=.6,
+                 label="valor de $x_j$ na relaxação (tamanho e cor dos círculos)")
+    _desenhar_planta_ru(a2, env, res_mclp, titulo=(f"Ótimo inteiro (CBC, branch-and-bound) — p = {p}\n"
+                        f"{len(res_mclp['sensores'])} sensores com x = 1; cobertura {res_mclp['cob_total_pct']:.2f}%"
+                        + (f"; {res_mclp['n_nos']} nós explorados" if res_mclp.get('n_nos') is not None else "")).replace(".", ","))
+    fig.suptitle(f"A relaxação linear espalha os {p} sensores em frações; o branch-and-bound encontra a solução inteira",
+                 fontsize=14, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, .96)); fig.savefig(caminho_saida, dpi=300, bbox_inches="tight"); plt.close(fig)
+
+
+def plotar_nos_bb(linhas, caminho_saida):
+    """Nós do branch-and-bound por p (barras: cinza = relaxação já inteira, laranja =
+    relaxação fracionária) e tempo do MCLP (linha, eixo da direita)."""
+    ps = [r["p"] for r in linhas]
+    nos = [r["n_nos_bb"] or 0 for r in linhas]
+    cores = ["tab:orange" if r["n_x_fracionarios"] > 0 else "lightgray" for r in linhas]
+    fig, ax = plt.subplots(figsize=(11, 6))
+    ax.bar(ps, nos, color=cores, ec="k", lw=.4)
+    topo = max(nos) if max(nos) > 0 else 1
+    for p_, n_ in zip(ps, nos):
+        if n_ >= 15:
+            ax.text(p_, n_ / 2, str(n_), ha="center", va="center", fontsize=9, color="white", fontweight="bold")
+        elif n_:
+            ax.text(p_, n_ + 1.5, str(n_), ha="center", fontsize=9)
+    # faixa na base: estado da relaxação em cada p (inclusive quando o CBC não ramificou)
+    ax.scatter(ps, [-0.06 * topo] * len(ps), marker="s", s=70, c=cores, edgecolors="k", lw=.5, clip_on=False, zorder=5)
+    ax.set_ylim(-0.1 * topo, topo * 1.08)
+    ax.set_xlabel("Número máximo de sensores $p$"); ax.set_ylabel("Nós explorados no branch-and-bound")
+    ax.set_xticks(ps); ax.grid(axis="y", ls="--", alpha=.5)
+    ax2 = ax.twinx()
+    ax2.plot(ps, [r["tempo_mclp_s"] for r in linhas], "-o", color="tab:blue", ms=4, lw=1.8)
+    ax2.set_ylabel("Tempo do MCLP (s)", color="tab:blue"); ax2.tick_params(axis="y", colors="tab:blue")
+    from matplotlib.patches import Patch
+    from matplotlib.lines import Line2D
+    ax.legend(handles=[Patch(color="lightgray", label="relaxação linear já inteira (quadrado na base)"),
+                       Patch(color="tab:orange", label="relaxação linear fracionária"),
+                       Line2D([], [], color="tab:blue", marker="o", label="tempo do MCLP (eixo da direita)")],
+              loc="upper left", fontsize=9)
+    ax.set_title("Esforço do branch-and-bound do CBC: só há ramificação quando a relaxação é fracionária",
+                 fontsize=11)
+    fig.tight_layout(); fig.savefig(caminho_saida, dpi=300, bbox_inches="tight"); plt.close(fig)

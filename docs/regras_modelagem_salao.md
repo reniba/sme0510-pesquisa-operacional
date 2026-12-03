@@ -271,7 +271,66 @@ Para a mesma cobertura são necessários 2,3 vezes mais pontos de medição com 
 
 ---
 
-## 8. Limitações e itens a confirmar
+## 8. Relaxação linear e heurísticas
+
+- **R33. Relaxação linear.** Mantém o objetivo e as restrições (1) e (2) e troca (3) e (4) por 0 ≤ xⱼ ≤ 1 e 0 ≤ yᵢ ≤ 1 (equação 7). Resolvida pelo CBC, que usa o simplex. Dá um limite superior para o ótimo inteiro. Registra-se também quantas variáveis x ficaram fracionárias (valor entre 10⁻⁶ e 1 − 10⁻⁶).
+- **R34. Heurística construtiva gulosa.** Segue o *greedy adding* de Church e ReVelle (1974):
+  - começa sem sensores;
+  - a cada passo, instala o candidato que mais aumenta o peso coberto (soma de aᵢ dos pontos de Nᵢ ainda descobertos que ele alcança);
+  - para em p sensores, ou antes, se nenhum candidato acrescentar cobertura.
+- **R35. Busca local por troca (1-swap, melhor melhoria).**
+  - Para cada sensor escolhido, testa substituí-lo por cada candidato livre e calcula a cobertura resultante.
+  - Aplica a troca de maior ganho e repete até nenhuma troca melhorar a solução (ótimo local).
+  - As duas heurísticas usam a mesma matriz de cobertura Nᵢ, ou seja, as mesmas regras R12 a R14, do MCLP.
+- **R36. Comparação.** Para p = 1 a 23, resolvem-se a relaxação, o MCLP, o guloso, o guloso com troca e o K-Means (melhor de 5 sementes, R23 a R26). Limite de 120 s por modelo.
+
+| p | Relaxação (limite) | Ótimo inteiro | Folga | x fracionários | Tempo do MCLP |
+|---|---|---|---|---|---|
+| 10 | 75,10% | 75,10% | 0,00 p.p. | 0 | 0,34 s |
+| 12 | 81,16% | 80,85% | 0,31 p.p. | 69 | 5,57 s |
+| 13 | 83,82% | 83,35% | 0,47 p.p. | 69 | 8,39 s |
+| 18 | 94,54% | 94,23% | 0,31 p.p. | 84 | 10,89 s |
+| 20 | 97,17% | 97,17% | 0,00 p.p. | 0 | 0,27 s |
+
+| p | MCLP (ótimo) | Guloso | Guloso + troca | K-Means |
+|---|---|---|---|---|
+| 6 | 54,04% | 53,44% | 53,49% | 47,76% |
+| 10 | 75,10% | 73,65% | 74,33% | 72,14% |
+| 15 | 88,24% | 86,27% | 86,46% | 84,73% |
+| 20 | 97,17% | 93,77% | 94,78% | 91,27% |
+| 23 | 98,42% | 96,18% | 97,02% | 91,84% |
+
+- **Relaxação:** inteira em 13 dos 23 orçamentos; folga máxima de 0,47 p.p. Quando ela é fracionária, o MCLP leva em média 5,5 s, contra 0,37 s quando é inteira.
+- **Heurísticas:** a distância média ao ótimo é de 1,61 p.p. (guloso), 1,15 p.p. (guloso + troca) e 5,34 p.p. (K-Means). A busca local fez no máximo 8 trocas.
+- **Ótimo atingido:** nenhuma heurística atinge o ótimo para p ≥ 6.
+
+---
+
+## 9. Esforço do branch-and-bound
+
+- **R37. Contagem de nós.** O MCLP é resolvido de novo para p = 1 a 23 com o registro (*log*) do CBC ativado (`resolver_mclp_com_log`). Do registro são lidos o número de nós explorados ("Enumerated nodes") e o de iterações do simplex ("Total iterations"). A relaxação de p = 13 é desenhada na planta: cada local com xⱼ > 0, com tamanho e cor proporcionais ao valor. Comando: `main.py --cenario salao --analise-bb`.
+
+| p | x fracionários na relaxação | Nós do B&B | Iterações do simplex |
+|---|---|---|---|
+| 1 a 11, 20, 22 | 0 | 0 | 0 |
+| 12 | 69 | 26 | 2.894 |
+| 13 | 69 | 78 | 8.143 |
+| 14 | 79 | 56 | 6.514 |
+| 15 | 100 | 32 | 3.293 |
+| 16 | 96 | 20 | 2.397 |
+| 17 | 102 | 74 | 9.114 |
+| 18 | 84 | 100 | 8.537 |
+| 19 | 82 | 0 | 185 |
+| 21 | 52 | 0 | 0 |
+| 23 | 38 | 0 | 0 |
+
+- **Quando há ramificação:** só quando a relaxação é fracionária, de p = 12 a 18, com no máximo 100 nós num modelo de 1.140 variáveis binárias.
+- **Resolução no nó raiz:** em p = 19, 21 e 23 a relaxação é fracionária, mas o CBC fecha a folga no nó raiz, com cortes ou com uma solução inteira de valor igual ao limite.
+- **Relaxação de p = 13:** distribui o valor 13 por 69 locais, com o maior xⱼ igual a 0,62.
+
+---
+
+## 10. Limitações e itens a confirmar
 
 1. **Altura do sensor suspenso.** O modelo supõe que o sensor mede o ar a 1,1 m. Na prática, um sensor pendurado acima das cabeças fica a 2–2,5 m de altura, e o raio teria de ser corrigido pelo gradiente vertical: `S = (ΔT_max − e − g_z·Δz) / g`.
 2. **Premissas sem fonte verificada:** os gradientes 0,20 e 0,35 °C/m, a tolerância de 1,0 °C e os pesos de exposição.

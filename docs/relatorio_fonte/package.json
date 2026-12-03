@@ -1,0 +1,7 @@
+{
+  "name": "relatorio-sme0510-sensores-ru",
+  "private": true,
+  "description": "Gera os relatórios docs/relatorio_sme0510_sensores_ru_v0.docx e _v2.docx com docx-js",
+  "scripts": { "gerar-v0": "node gerar_relatorio.js", "gerar-v2": "node gerar_relatorio_v2.js" },
+  "dependencies": { "docx": "^9.0.0" }
+}

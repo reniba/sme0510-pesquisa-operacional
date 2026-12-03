@@ -10,7 +10,8 @@ import time
 import numpy as np
 
 from .cenarios import carregar_salao
-from .mclp_solver import resolver_kmeans, resolver_mclp
+from .mclp_solver import (resolver_guloso, resolver_kmeans, resolver_mclp, resolver_mclp_com_log,
+                          resolver_relaxacao)
 from .ru_environment import cobertos_por_coordenadas
 
 
@@ -118,3 +119,60 @@ def comparar_manual(caminho_json, passo=1.0, passo_ref=0.5, seed=42, n_sementes=
         lin["sensores"] = "; ".join(f"({x:.2f},{y:.2f})" for x, y in res["sensores"])
         linhas.append(lin)
     return env, {"Manual (grupo)": manual, "K-Means": kb, "MCLP (ótimo)": m}, linhas, avisos
+
+
+def comparar_relaxacao_heuristicas(p_max=23, seed=42, n_sementes=5, tempo_limite=120, fator_raio=1.0, log=print):
+    """Para p = 1..p_max: relaxação linear (limite superior), MCLP exato, heurística
+    gulosa, gulosa + busca local por troca e K-Means (melhor de `n_sementes`), todos
+    avaliados com as mesmas regras de cobertura. Retorna (env, linhas, solucoes)."""
+    env = carregar_salao(fator_raio=fator_raio)
+    linhas, sols = [], {}
+    for p in range(1, p_max + 1):
+        lp = resolver_relaxacao(env, p, tempo_limite)
+        m = resolver_mclp(env, p, tempo_limite=tempo_limite)
+        g = resolver_guloso(env, p)
+        gb = resolver_guloso(env, p, busca_local=True)
+        ks = [resolver_kmeans(env, p, seed=seed + k) for k in range(n_sementes)]
+        kb = max(ks, key=lambda r: r["cob_total_pct"])
+        sols[p] = {"MCLP": m, "Guloso": g, "Guloso + troca": gb, "K-Means": kb}
+        linhas.append({
+            "p": p,
+            "cob_relaxacao_pct": lp["cob_total_pct"], "cob_mclp_pct": m["cob_total_pct"],
+            "gap_integralidade_pp": lp["cob_total_pct"] - m["cob_total_pct"],
+            "n_x_fracionarios": lp["n_x_frac"], "n_y_fracionarios": lp["n_y_frac"],
+            "cob_guloso_pct": g["cob_total_pct"], "cob_guloso_troca_pct": gb["cob_total_pct"],
+            "n_trocas": gb["n_trocas"], "cob_kmeans_pct": kb["cob_total_pct"],
+            "dist_guloso_pp": m["cob_total_pct"] - g["cob_total_pct"],
+            "dist_guloso_troca_pp": m["cob_total_pct"] - gb["cob_total_pct"],
+            "dist_kmeans_pp": m["cob_total_pct"] - kb["cob_total_pct"],
+            "tempo_relaxacao_s": lp["tempo_s"], "tempo_mclp_s": m["tempo_s"],
+            "tempo_guloso_s": g["tempo_s"], "tempo_guloso_troca_s": gb["tempo_s"],
+            "tempo_kmeans_s": float(sum(r["tempo_s"] for r in ks)), "mclp_otimo": m["otimo"],
+            "sensores_guloso_troca": "; ".join(f"({x:.2f},{y:.2f})" for x, y in gb["sensores"]),
+        })
+        log(f"  p={p:2d}: relaxação {lp['cob_total_pct']:6.2f}% ({lp['n_x_frac']:2d} x frac.) | "
+            f"MCLP {m['cob_total_pct']:6.2f}% | guloso {g['cob_total_pct']:6.2f}% | "
+            f"guloso+troca {gb['cob_total_pct']:6.2f}% ({gb['n_trocas']} trocas) | K-Means {kb['cob_total_pct']:6.2f}%")
+    return env, linhas, sols
+
+
+def analisar_branch_and_bound(p_max=23, p_planta=13, tempo_limite=120, fator_raio=1.0, log=print):
+    """Para p = 1..p_max: relaxação linear (com os valores de x) e MCLP com o log do CBC,
+    para contar os nós do branch-and-bound. Retorna (env, linhas, (relaxação, ótimo) de p_planta)."""
+    env = carregar_salao(fator_raio=fator_raio)
+    linhas, planta = [], None
+    for p in range(1, p_max + 1):
+        lp = resolver_relaxacao(env, p, tempo_limite)
+        m = resolver_mclp_com_log(env, p, tempo_limite)
+        if p == p_planta:
+            planta = (lp, m)
+        linhas.append({
+            "p": p, "cob_relaxacao_pct": lp["cob_total_pct"], "cob_mclp_pct": m["cob_total_pct"],
+            "gap_integralidade_pp": lp["cob_total_pct"] - m["cob_total_pct"],
+            "n_x_positivos": len(lp["x_valores"]), "n_x_fracionarios": lp["n_x_frac"],
+            "maior_x": max(lp["x_valores"].values()), "n_nos_bb": m["n_nos"], "n_iteracoes": m["n_iteracoes"],
+            "tempo_relaxacao_s": lp["tempo_s"], "tempo_mclp_s": m["tempo_s"], "mclp_otimo": m["otimo"],
+        })
+        log(f"  p={p:2d}: relaxação {lp['cob_total_pct']:6.2f}% ({lp['n_x_frac']:3d} x frac.) | "
+            f"MCLP {m['cob_total_pct']:6.2f}% | {m['n_nos']} nós, {m['n_iteracoes']} iterações, {m['tempo_s']:.1f} s")
+    return env, linhas, planta
