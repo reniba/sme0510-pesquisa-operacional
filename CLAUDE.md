@@ -8,7 +8,12 @@ Course project for SME0510 (Pesquisa Operacional, USP São Carlos). It finds opt
 
 **The current main scenario is `salao`:** the dining hall of the UFSCar São Carlos university restaurant (RU), with SHT31 sensors that can be hung from the ceiling anywhere on a 1 m grid. Its full modeling rules (sets, parameters, numbered constraints, assumptions, results) are in `docs/regras_modelagem_salao.md`; keep that file in sync when the salão model changes. `results/` holds only salão outputs: `results/salao/` (SHT31, main), `results/salao_raio050/` (half radius) and `results/salao_raio062/` (DHT22, `--fator-raio 0.625`). The `lab` and `ru` scenarios still run, but their outputs were deliberately removed.
 
-The final report is `docs/relatorio_sme0510_sensores_ru.docx`. It was generated once with a docx-js script that is not kept in the repo, so edit the .docx directly. Its numbers come from the CSVs in `results/`; if the model changes, rerun the experiments and update the report, the README and `docs/regras_modelagem_salao.md` together. Author names are still placeholders (`[Nome 1]`…).
+There are two report versions, each built by its own docx-js script:
+- `docs/relatorio_sme0510_sensores_ru_v0.docx`, from `docs/relatorio_fonte/gerar_relatorio.js`;
+- `docs/relatorio_sme0510_sensores_ru_v2.docx`, from `gerar_relatorio_v2.js`. It is v0 plus the LP relaxation drawn on the plan (p = 13) and the CBC branch-and-bound node counts, which come from `main.py --cenario salao --analise-bb`.
+- **Regenerate:** run `.venv/bin/python docs/relatorio_fonte/preparar_figuras.py`, then `cd docs/relatorio_fonte && npm install && node gerar_relatorio.js`. `node_modules/`, `fig/` and the lock file are git-ignored.
+- **Numbers are hard-coded** in the script, copied from the CSVs in `results/`. If the model changes, rerun the experiments and update the script, the README and `docs/regras_modelagem_salao.md` together.
+- **Verification:** no LibreOffice here, so the .docx is checked with the docx skill's `validate.py` (needs `defusedxml` and `lxml`), not by rendering. Author names are still placeholders (`[Nome 1]`…).
 
 The final deliverable is a written report (5–30 pages: abstract, introduction, literature review, mathematical model with numbered constraints, computational experiments, conclusions). Reference papers live in `articles/`; the RU floor plan, sections and elevations (Graco Projetos) are in `img/`.
 
@@ -28,6 +33,8 @@ All commands use the local virtualenv at `.venv` (Python 3.14).
 .venv/bin/python main.py --lscp       # also solve the set-cover variant (always on for ru and salao)
 .venv/bin/python -m pip install -r requirements.txt          # pins numpy/pandas/matplotlib/pillow, PuLP>=3.3,<4
 .venv/bin/python main.py --cenario salao --fator-raio 0.625  # DHT22 sensor instead of SHT31 -> results/salao_raio062/
+.venv/bin/python main.py --cenario salao --relaxacao-heuristicas  # LP relaxation x optimum x greedy/swap/K-Means, p=1..23 (~1.5 min)
+.venv/bin/python main.py --cenario salao --analise-bb       # LP relaxation drawn on the plan (p=13) + CBC B&B node counts (~1.5 min)
 ```
 
 There are no tests, linter or build step.
@@ -93,6 +100,17 @@ The pipeline is `main.py` → `src/lab_environment.py` → `src/mclp_solver.py` 
   - Every solution is re-scored on the 0.5 m reference grid with `cobertos_por_coordenadas(env, coords)`, which applies the same room/radius/line-of-sight rules to arbitrary sensor coordinates.
   - At 0.5 m the MCLP has about 298k coverage links; each model takes 1–63 s and the full run about 4 min.
   - Expected oddity, not a bug: for p ≤ 11 the 1 m optimum scores higher on the 0.5 m grid than the 0.5 m optimum. 1 m candidates (x.5) are not in the 0.5 m candidate set (x.25/x.75), and a sensor on a fine-grid vertex reaches 208 fine points within 4 m vs 197 when it sits on a fine-grid point.
+- **LP relaxation and heuristics** (`--relaxacao-heuristicas`, `comparar_relaxacao_heuristicas` in `experimentos.py`):
+  - `resolver_relaxacao(env, p)` solves the MCLP with continuous x, y in [0, 1] and returns the bound and the count of fractional variables.
+  - `resolver_guloso(env, p, busca_local=False)` is greedy adding; with `busca_local=True` it adds 1-swap best-improvement local search. It works on the 0/1 matrix built from `env.N` (`_matriz_cobertura`) and returns the same dict keys as `resolver_mclp` plus `n_trocas`.
+  - Outputs: `results/salao/relaxacao_heuristicas.csv` and `.png`.
+  - Finding: the LP is integral for 13 of 23 p, and the slow MCLP solves (p = 12–18) are exactly the fractional ones.
+- **Branch-and-bound effort** (`--analise-bb`, `analisar_branch_and_bound` in `experimentos.py`):
+  - `resolver_mclp_com_log(env, p)` solves the MCLP with a temporary CBC `logPath` and parses "Enumerated nodes" and "Total iterations" (`_ler_log_cbc`).
+  - `resolver_relaxacao` also returns `x_valores` (candidate -> LP value, positive ones only).
+  - Outputs: `analise_branch_and_bound.csv`, `relaxacao_planta_p13.png` and `nos_branch_and_bound.png`.
+  - Only p = 12–18 branch (20–100 nodes). p = 19, 21 and 23 are fractional but solved at the root.
+  - The report v2 uses these results.
 - **Manual placement** (`--manual [json]`, `comparar_manual` in `experimentos.py`): scores hand-picked coordinates from `data/salao_sensores_manuais.json` (12 positions read off `img/estimativa_sensores.png`) at their exact positions with `cobertos_por_coordenadas`, against MCLP and K-Means for the same p. Outputs `comparacao_manual.csv` and `comparacao_manual_plantas.png`.
 - Line-of-sight checks are vectorized (`_bloqueados`); `_cruza` is kept for single segments.
 - `tipo_j` records the support type of each candidate (parede, divisória, pilar, borda de mesa, balcão).

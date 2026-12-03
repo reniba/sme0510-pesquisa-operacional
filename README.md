@@ -9,8 +9,10 @@ O projeto decide quantos sensores de temperatura instalar, e onde, para monitora
 
 | Documento | Conteúdo |
 |---|---|
-| [docs/relatorio_sme0510_sensores_ru.docx](docs/relatorio_sme0510_sensores_ru.docx) | relatório final (resumo, introdução, revisão, modelagem, experimentos, conclusões) |
-| [docs/regras_modelagem_salao.md](docs/regras_modelagem_salao.md) | todas as regras do modelo, com conjuntos, parâmetros e restrições numeradas (R1 a R32) |
+| [docs/relatorio_sme0510_sensores_ru_v2.docx](docs/relatorio_sme0510_sensores_ru_v2.docx) | **relatório final entregue** (resumo, introdução, revisão, modelagem, experimentos, conclusões) |
+| [docs/relatorio_sme0510_sensores_ru_v0.docx](docs/relatorio_sme0510_sensores_ru_v0.docx) | versão anterior do relatório, sem a relaxação desenhada na planta e sem os nós do branch-and-bound |
+| [docs/relatorio_fonte/](docs/relatorio_fonte/) | código que gera o relatório .docx a partir dos resultados |
+| [docs/regras_modelagem_salao.md](docs/regras_modelagem_salao.md) | todas as regras do modelo, com conjuntos, parâmetros e restrições numeradas (R1 a R37) |
 
 ## O problema
 
@@ -86,6 +88,50 @@ O ganho médio é de **5,3 p.p.**, e o K-Means não empata com o ótimo em nenhu
 
 ![Comparação](results/salao/comparacao_planta_mclp_vs_kmeans.png)
 
+### Relaxação linear e branch-and-bound
+
+A relaxação linear do MCLP troca as variáveis binárias por contínuas em [0, 1] e dá um limite superior para o ótimo (equação 7 do relatório).
+
+| p | Relaxação (limite) | Ótimo inteiro | Folga | x fracionários | Nós do B&B | Tempo do MCLP |
+|---|---|---|---|---|---|---|
+| 10 | 75,10% | 75,10% | 0,00 p.p. | 0 | 0 | 0,34 s |
+| 12 | 81,16% | 80,85% | 0,31 p.p. | 69 | 26 | 5,57 s |
+| 13 | 83,82% | 83,35% | 0,47 p.p. | 69 | 78 | 8,39 s |
+| 18 | 94,54% | 94,23% | 0,31 p.p. | 84 | 100 | 10,89 s |
+| 19 | 96,07% | 96,01% | 0,06 p.p. | 82 | 0 | 1,41 s |
+| 20 | 97,17% | 97,17% | 0,00 p.p. | 0 | 0 | 0,27 s |
+
+- **Relaxação inteira:** em 13 dos 23 orçamentos (p = 1 a 11, 20 e 22), a relaxação já sai inteira. Nesses casos, o simplex encontra direto o ótimo, o CBC não explora nenhum nó e leva cerca de 0,3 s.
+- **Relaxação fracionária:** de p = 12 a 18, o CBC ramifica (*branch-and-bound*), explorando de 20 a 100 nós. O tempo médio sobe para 5,5 s, com máximo de 10,9 s em p = 18. Em p = 19, 21 e 23 a relaxação também é fracionária, mas o CBC resolve no nó raiz, sem ramificar.
+- **Na planta:** com p = 13, a relaxação espalha os 13 sensores por 69 locais, todos fracionários (nenhum acima de 0,62). O branch-and-bound precisa de 78 nós para chegar à solução inteira.
+- **Folga pequena:** a diferença entre a relaxação e o ótimo é de no máximo 0,47 p.p., sinal de que a formulação é forte.
+
+| Relaxação linear na planta (p = 13) | Nós do branch-and-bound por p |
+|---|---|
+| ![Relaxação na planta](results/salao/relaxacao_planta_p13.png) | ![Nós do B&B](results/salao/nos_branch_and_bound.png) |
+
+Os nós são lidos do registro (*log*) do CBC: `main.py --cenario salao --analise-bb` gera `analise_branch_and_bound.csv` e as duas figuras.
+
+### Heurísticas construtiva e de melhoria
+
+- **Construtiva gulosa** (Church e ReVelle, 1974): instala, a cada passo, o sensor que mais aumenta o peso coberto.
+- **Busca local por troca:** depois da gulosa, troca um sensor escolhido por um candidato livre enquanto houver melhora (1-*swap*, melhor melhoria).
+- **Avaliação:** as duas usam as mesmas regras de cobertura do MCLP e são comparadas também com o K-Means.
+
+| p | MCLP (ótimo) | Guloso | Guloso + troca | K-Means |
+|---|---|---|---|---|
+| 6 | 54,04% | 53,44% | 53,49% | 47,76% |
+| 10 | 75,10% | 73,65% | 74,33% | 72,14% |
+| 15 | 88,24% | 86,27% | 86,46% | 84,73% |
+| 20 | 97,17% | 93,77% | 94,78% | 91,27% |
+| 23 | 98,42% | 96,18% | 97,02% | 91,84% |
+
+- **Distância média ao ótimo:** guloso 1,6 p.p., guloso + troca 1,2 p.p. e K-Means 5,3 p.p.
+- **Ótimo atingido:** as heurísticas só acertam o ótimo de p = 1 a 5.
+- **Velocidade:** cada uma leva menos de 0,05 s.
+
+![Relaxação e heurísticas](results/salao/relaxacao_heuristicas.png)
+
 ### Ótimo contra uma escolha manual
 
 O grupo marcou 12 posições "no olho" ([img/estimativa_sensores.png](img/estimativa_sensores.png), coordenadas em [data/salao_sensores_manuais.json](data/salao_sensores_manuais.json)). Elas foram avaliadas exatamente onde estão, com as mesmas regras.
@@ -136,6 +182,8 @@ python -m venv .venv
 .venv/bin/python main.py --cenario salao --comparar-malhas --tempo-limite 600  # malhas 1,0 x 0,5 m (~4 min)
 .venv/bin/python main.py --cenario salao --comparar-malhas --tempo-limite 600 --fator-raio 0.5  # raio pela metade
 .venv/bin/python main.py --cenario salao --fator-raio 0.625  # sensor DHT22 (~1 min)
+.venv/bin/python main.py --cenario salao --relaxacao-heuristicas  # relaxação x ótimo x heurísticas, p = 1..23 (~1,5 min)
+.venv/bin/python main.py --cenario salao --analise-bb       # relaxação na planta (p = 13) e nós do branch-and-bound (~1,5 min)
 ```
 
 | Pasta | Conteúdo |
@@ -145,6 +193,19 @@ python -m venv .venv
 | `results/salao_raio062/` | sensor DHT22 (`--fator-raio 0.625`): varredura, comparação com K-Means e p = 23 |
 
 Cada pasta traz CSVs com cobertura total e por zona, tempos, status do solver e posições dos sensores, além das figuras (300 dpi). Para o código, outra opção de `--fator-raio` grava em `results/salao_raio<fator × 100>/`.
+
+### Gerar o relatório de novo
+
+Requer Node.js. A partir da raiz do repositório:
+
+```bash
+.venv/bin/python docs/relatorio_fonte/preparar_figuras.py   # reduz as figuras de results/
+cd docs/relatorio_fonte && npm install
+node gerar_relatorio.js      # -> docs/relatorio_sme0510_sensores_ru_v0.docx
+node gerar_relatorio_v2.js   # -> docs/relatorio_sme0510_sensores_ru_v2.docx (precisa de main.py --analise-bb antes)
+```
+
+Os números do texto estão escritos nos scripts, copiados dos CSVs de `results/`. Se o modelo mudar, rode os experimentos de novo e atualize-os ali. Nos scripts, nomes, números USP e docente são placeholders: preencham no .docx entregue ou na capa dos scripts.
 
 ## Cenários anteriores
 
@@ -160,14 +221,15 @@ main.py                         linha de comando: otimiza, salva os CSVs e gera 
 requirements.txt                dependências (PuLP 3.x)
 src/ru_environment.py           constrói I, J e N_i a partir de um JSON de geometria
 src/cenarios.py                 carrega os cenários (salao, ru, lab) com a mesma interface
-src/mclp_solver.py              MCLP, LSCP e K-Means + snapping, varreduras de p
-src/experimentos.py             comparações entre malhas e com a escolha manual
+src/mclp_solver.py              MCLP, LSCP, relaxação linear, heurísticas (gulosa, troca, K-Means) e varreduras de p
+src/experimentos.py             comparações: malhas, escolha manual, relaxação x heurísticas, branch-and-bound
 src/visualizer.py               figuras em matplotlib (300 dpi)
 src/lab_environment.py          cenário do laboratório (geometria no código)
 data/salao_geometria.json       geometria, pesos, sensor e raios do salão
 data/salao_sensores_manuais.json  posições escolhidas à mão pelo grupo
 data/ru_geometria.json          geometria do RU completo
-docs/                           relatório final (.docx) e regras de modelagem
+docs/                           relatório final (v2), versão anterior (v0) e regras de modelagem
+docs/relatorio_fonte/           geradores do .docx (docx-js) e preparação das figuras
 articles/                       artigos de referência
 img/                            planta, cortes e elevações do RU (Graco Projetos) e marcações do grupo
 results/                        saídas dos experimentos
