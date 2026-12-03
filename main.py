@@ -9,9 +9,11 @@ from src.cenarios import carregar_lab, carregar_ru, carregar_salao
 from src.mclp_solver import resolver_mclp, resolver_lscp, varrer_pareto, varrer_pareto_comparativo
 from src.visualizer import (plot_planta, plot_pareto, plot_planta_ru, plot_pareto_grupos,
                             plotar_comparacao_planta, plotar_curva_pareto_comparativa,
-                            plotar_comparacao_malhas, plotar_plantas_malhas, plotar_comparacao_manual)
+                            plotar_comparacao_malhas, plotar_plantas_malhas, plotar_comparacao_manual,
+                            plotar_relaxacao_heuristicas, plotar_relaxacao_planta, plotar_nos_bb)
 from src.ru_environment import IMAGEM_PLANTA
-from src.experimentos import comparar_malhas, comparar_manual
+from src.experimentos import (comparar_malhas, comparar_manual, comparar_relaxacao_heuristicas,
+                              analisar_branch_and_bound)
 
 PADROES = {"lab": dict(p=6, p_max=12, tempo_limite=None),
            "ru": dict(p=10, p_max=15, tempo_limite=120),
@@ -109,6 +111,40 @@ def experimento_manual(caminho_json, saida, tempo_limite, fator_raio=1.0):
     print(f"Gerados em {saida}/: comparacao_manual.csv, comparacao_manual_plantas.png")
 
 
+def experimento_relaxacao_heuristicas(saida, tempo_limite, fator_raio=1.0, p_max=23):
+    """Relaxação linear x ótimo x heurísticas (gulosa, gulosa + troca, K-Means), p = 1..p_max."""
+    os.makedirs(saida, exist_ok=True)
+    t0 = time.perf_counter()
+    _, linhas, _ = comparar_relaxacao_heuristicas(p_max=p_max, tempo_limite=tempo_limite, fator_raio=fator_raio)
+    df = pd.DataFrame(linhas)
+    df.round(4).to_csv(f"{saida}/relaxacao_heuristicas.csv", index=False)
+    cols = ["p", "cob_relaxacao_pct", "cob_mclp_pct", "gap_integralidade_pp", "n_x_fracionarios",
+            "cob_guloso_pct", "cob_guloso_troca_pct", "cob_kmeans_pct", "tempo_mclp_s", "tempo_guloso_troca_s"]
+    print(df[cols].round(2).to_string(index=False))
+    print(f"\nRelaxação inteira (sem x fracionário) em {sum(df.n_x_fracionarios == 0)} de {len(df)} valores de p; "
+          f"gap máximo {df.gap_integralidade_pp.max():.2f} p.p.")
+    print(f"Distância média ao ótimo: guloso {df.dist_guloso_pp.mean():.2f} p.p., guloso + troca "
+          f"{df.dist_guloso_troca_pp.mean():.2f} p.p., K-Means {df.dist_kmeans_pp.mean():.2f} p.p.")
+    plotar_relaxacao_heuristicas(linhas, f"{saida}/relaxacao_heuristicas.png")
+    print(f"Gerados em {saida}/: relaxacao_heuristicas.csv, relaxacao_heuristicas.png "
+          f"(tempo total {time.perf_counter() - t0:.0f} s)")
+
+
+def experimento_branch_and_bound(saida, tempo_limite, fator_raio=1.0, p_max=23, p_planta=13):
+    """Relaxação linear na planta (p_planta) e nós do branch-and-bound do CBC, p = 1..p_max."""
+    os.makedirs(saida, exist_ok=True)
+    t0 = time.perf_counter()
+    env, linhas, (lp, m) = analisar_branch_and_bound(p_max, p_planta, tempo_limite, fator_raio)
+    df = pd.DataFrame(linhas)
+    df.round(4).to_csv(f"{saida}/analise_branch_and_bound.csv", index=False)
+    print(df[["p", "cob_relaxacao_pct", "cob_mclp_pct", "gap_integralidade_pp", "n_x_fracionarios",
+              "n_nos_bb", "n_iteracoes", "tempo_mclp_s"]].round(2).to_string(index=False))
+    plotar_relaxacao_planta(env, lp, m, f"{saida}/relaxacao_planta_p{p_planta}.png")
+    plotar_nos_bb(linhas, f"{saida}/nos_branch_and_bound.png")
+    print(f"Gerados em {saida}/: analise_branch_and_bound.csv, relaxacao_planta_p{p_planta}.png, "
+          f"nos_branch_and_bound.png (tempo total {time.perf_counter() - t0:.0f} s)")
+
+
 def main():
     ap = argparse.ArgumentParser(description="MCLP: posicionamento ótimo de sensores de temperatura")
     ap.add_argument("--cenario", choices=["lab", "ru", "salao"], default="lab")
@@ -126,6 +162,10 @@ def main():
                          "results/salao_raio<fator x 100>/")
     ap.add_argument("--manual", nargs="?", const="data/salao_sensores_manuais.json",
                     help="salao: compara posições escolhidas à mão (JSON) com K-Means e MCLP para o mesmo p")
+    ap.add_argument("--relaxacao-heuristicas", action="store_true",
+                    help="salao: relaxação linear x ótimo x heurísticas (gulosa, troca, K-Means), p = 1..23")
+    ap.add_argument("--analise-bb", action="store_true",
+                    help="salao: relaxação linear na planta (p = 13) e nós do branch-and-bound, p = 1..23")
     ap.add_argument("--comparar-malhas", action="store_true",
                     help="salao: compara malha 1,0 m x 0,5 m e MCLP x K-Means para p = 1..15")
     ap.add_argument("--apenas-p", action="store_true",
@@ -140,6 +180,12 @@ def main():
     tl = args.tempo_limite or pad["tempo_limite"]
     pasta_salao = "results/salao" + ("_mesas" if args.mesas else "") + \
         (f"_raio{round(args.fator_raio * 100):03d}" if args.fator_raio != 1.0 else "")
+    if args.analise_bb:
+        experimento_branch_and_bound(pasta_salao, args.tempo_limite or 120, args.fator_raio, args.p_max or 23)
+        return
+    if args.relaxacao_heuristicas:
+        experimento_relaxacao_heuristicas(pasta_salao, args.tempo_limite or 120, args.fator_raio, args.p_max or 23)
+        return
     if args.manual:
         experimento_manual(args.manual, pasta_salao, args.tempo_limite or 600, args.fator_raio)
         return
