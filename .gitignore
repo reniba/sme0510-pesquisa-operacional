@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Relatório (.docx): dependências e figuras reduzidas, geradas de novo
+docs/relatorio_fonte/node_modules/
+docs/relatorio_fonte/fig/
+docs/relatorio_fonte/package-lock.json
