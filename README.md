@@ -2,15 +2,19 @@
 
 **Um modelo de cobertura máxima em programação inteira**
 
-Projeto final da disciplina **SME0510 – Pesquisa Operacional** (ICMC/USP São Carlos), 2026.
-Autores: [Nome 1], [Nome 2], [Nome 3].
+Projeto final da disciplina **SME0510 – Introdução à Pesquisa Operacional (2026)**, ICMC/USP São Carlos.
+Docente: Profa. Maristela Oliveira dos Santos.
+
+| Autor | Nº USP |
+|---|---|
+| Renan Correia Monteiro Soares | 14605661 |
+| Vitor Alexandre Garcia Vaz | 14611432 |
 
 O projeto decide quantos sensores de temperatura instalar, e onde, para monitorar da melhor forma possível o **salão de refeições do Restaurante Universitário (RU) da UFSCar, em São Carlos**. O problema é modelado como um **Problema de Localização de Cobertura Máxima** (*Maximal Covering Location Problem*, MCLP; Church e ReVelle, 1974) em programação linear inteira binária e resolvido em Python com PuLP e o solver CBC.
 
 | Documento | Conteúdo |
 |---|---|
 | [docs/relatorio_sme0510_sensores_ru_v2.docx](docs/relatorio_sme0510_sensores_ru_v2.docx) | **relatório final entregue** (resumo, introdução, revisão, modelagem, experimentos, conclusões) |
-| [docs/relatorio_sme0510_sensores_ru_v0.docx](docs/relatorio_sme0510_sensores_ru_v0.docx) | versão anterior do relatório, sem a relaxação desenhada na planta e sem os nós do branch-and-bound |
 | [docs/relatorio_fonte/](docs/relatorio_fonte/) | código que gera o relatório .docx a partir dos resultados |
 | [docs/regras_modelagem_salao.md](docs/regras_modelagem_salao.md) | todas as regras do modelo, com conjuntos, parâmetros e restrições numeradas (R1 a R37) |
 
@@ -201,11 +205,10 @@ Requer Node.js. A partir da raiz do repositório:
 ```bash
 .venv/bin/python docs/relatorio_fonte/preparar_figuras.py   # reduz as figuras de results/
 cd docs/relatorio_fonte && npm install
-node gerar_relatorio.js      # -> docs/relatorio_sme0510_sensores_ru_v0.docx
-node gerar_relatorio_v2.js   # -> docs/relatorio_sme0510_sensores_ru_v2.docx (precisa de main.py --analise-bb antes)
+node gerar_relatorio.js      # -> docs/relatorio_sme0510_sensores_ru_v2.docx (precisa de main.py --analise-bb antes)
 ```
 
-Os números do texto estão escritos nos scripts, copiados dos CSVs de `results/`. Se o modelo mudar, rode os experimentos de novo e atualize-os ali. Nos scripts, nomes, números USP e docente são placeholders: preencham no .docx entregue ou na capa dos scripts.
+Os números do texto estão escritos nos scripts, copiados dos CSVs de `results/`. Se o modelo mudar, rode os experimentos de novo e atualize-os ali.
 
 ## Cenários anteriores
 
@@ -228,8 +231,8 @@ src/lab_environment.py          cenário do laboratório (geometria no código)
 data/salao_geometria.json       geometria, pesos, sensor e raios do salão
 data/salao_sensores_manuais.json  posições escolhidas à mão pelo grupo
 data/ru_geometria.json          geometria do RU completo
-docs/                           relatório final (v2), versão anterior (v0) e regras de modelagem
-docs/relatorio_fonte/           geradores do .docx (docx-js) e preparação das figuras
+docs/                           relatório final (v2) e regras de modelagem
+docs/relatorio_fonte/           gerador do .docx (docx-js) e preparação das figuras
 articles/                       artigos de referência
 img/                            planta, cortes e elevações do RU (Graco Projetos) e marcações do grupo
 results/                        saídas dos experimentos

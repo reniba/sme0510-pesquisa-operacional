@@ -23,7 +23,7 @@ FIGURAS = {
     "f_manual_plantas": "results/salao/comparacao_manual_plantas.png",
     "f_malhas_curvas": "results/salao/comparacao_malhas_curvas.png",
     "f_dht22_p10": "results/salao_raio062/planta_salao_cobertura.png",
-    # relatório 2: relaxação linear na planta e nós do branch-and-bound (main.py --analise-bb)
+    # relaxação linear na planta e nós do branch-and-bound (main.py --analise-bb)
     "f_relax_planta": "results/salao/relaxacao_planta_p13.png",
     "f_nos_bb": "results/salao/nos_branch_and_bound.png",
 }

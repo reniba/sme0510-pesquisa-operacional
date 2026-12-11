@@ -1,6 +1,8 @@
-// Gera o relatório final em .docx com docx-js.
+// Gera o relatório final (docs/relatorio_sme0510_sensores_ru_v2.docx) com docx-js.
+// Usa os resultados de results/, inclusive os de main.py --analise-bb (relaxação na planta e
+// nós do branch-and-bound).
 // Uso (a partir desta pasta, depois de `npm install` e de preparar_figuras.py):
-//   node gerar_relatorio.js [saida.docx]      (padrão: ../relatorio_sme0510_sensores_ru_v0.docx)
+//   node gerar_relatorio.js [saida.docx]      (padrão: ../relatorio_sme0510_sensores_ru_v2.docx)
 // Todos os números do texto vêm dos CSVs em results/; se o modelo mudar, rode os
 // experimentos de novo e atualize os valores aqui.
 const fs = require("fs");
@@ -12,7 +14,7 @@ const {
 } = require("docx");
 
 const FIG = path.join(__dirname, "fig");
-const SAIDA = process.argv[2] || path.join(__dirname, "..", "relatorio_sme0510_sensores_ru_v0.docx");
+const SAIDA = process.argv[2] || path.join(__dirname, "..", "relatorio_sme0510_sensores_ru_v2.docx");
 const TAM = JSON.parse(fs.readFileSync(path.join(FIG, "tamanhos.json")));
 const LARG = 9070; // largura útil (DXA) em A4 com margens de 2,5 cm
 const FONTE = "Arial";
@@ -102,13 +104,12 @@ const linhaCapa = (t, o = {}) => new Paragraph({ alignment: AlignmentType.CENTER
 const capa = [
   linhaCapa("UNIVERSIDADE DE SÃO PAULO", { bold: true, antes: 600, depois: 120 }),
   linhaCapa("Instituto de Ciências Matemáticas e de Computação", { depois: 120 }),
-  linhaCapa("SME0510 – Pesquisa Operacional", { depois: 1800 }),
+  linhaCapa("SME0510 – Introdução à Pesquisa Operacional (2026)", { depois: 1800 }),
   linhaCapa("Posicionamento ótimo de sensores de temperatura no Restaurante Universitário da UFSCar", { size: 36, bold: true, depois: 240 }),
   linhaCapa("Um modelo de cobertura máxima em programação inteira", { size: 28, depois: 1800 }),
-  linhaCapa("[Nome 1] – Nº USP [_______]"),
-  linhaCapa("[Nome 2] – Nº USP [_______]"),
-  linhaCapa("[Nome 3] – Nº USP [_______]", { depois: 600 }),
-  linhaCapa("Docente: [Prof(a). __________]"),
+  linhaCapa("Renan Correia Monteiro Soares – Nº USP 14605661"),
+  linhaCapa("Vitor Alexandre Garcia Vaz – Nº USP 14611432", { depois: 600 }),
+  linhaCapa("Docente: Profa. Maristela Oliveira dos Santos"),
   linhaCapa("São Carlos – SP", { antes: 1400, depois: 0 }),
   linhaCapa("Dezembro de 2026", { depois: 0 }),
   quebra(),
@@ -116,7 +117,7 @@ const capa = [
 
 const resumo = [
   new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [new TextRun({ text: "RESUMO", bold: true, size: 26 })] }),
-  P("Monitorar a temperatura de ambientes amplos exige mais de um ponto de medição, mas cada sensor tem custo de aquisição, instalação e manutenção. Este trabalho trata o posicionamento de sensores de temperatura no salão de refeições do Restaurante Universitário (RU) da UFSCar, em São Carlos, como um Problema de Localização de Cobertura Máxima (MCLP). A planta foi digitalizada numa malha de 1 m com 626 pontos de demanda, ponderados pela exposição dos ocupantes, e 526 locais candidatos a receber um sensor suspenso. O raio de cobertura deriva da tolerância de medição, do erro do sensor e do gradiente térmico, e a cobertura respeita linha de visada e exclusões junto a portas e balcões térmicos. O modelo de programação inteira binária foi implementado em Python com PuLP e resolvido pelo solver CBC. Com 10 sensores SHT31, a solução ótima cobre 75,1% da exposição ponderada e 90,3% das mesas; 23 sensores atingem o máximo alcançável, 98,4%. A relaxação linear já foi inteira em 13 dos 23 orçamentos, com folga máxima de 0,47 ponto percentual, e os demais casos foram os que o CBC levou mais tempo para resolver. A solução exata superou uma heurística construtiva gulosa (1,6 ponto a mais em média), a mesma heurística seguida de busca local por troca (1,2 ponto), um agrupamento K-Means da literatura (5,3 pontos) e uma escolha manual do grupo (7,3 pontos com 12 sensores). O sensor DHT22, mais barato e menos preciso, exigiria 23 sensores para igualar a cobertura de 10 SHT31.", { semRecuo: true }),
+  P("Monitorar a temperatura de ambientes amplos exige mais de um ponto de medição, mas cada sensor tem custo de aquisição, instalação e manutenção. Este trabalho trata o posicionamento de sensores de temperatura no salão de refeições do Restaurante Universitário (RU) da UFSCar, em São Carlos, como um Problema de Localização de Cobertura Máxima (MCLP). A planta foi digitalizada numa malha de 1 m com 626 pontos de demanda, ponderados pela exposição dos ocupantes, e 526 locais candidatos a receber um sensor suspenso. O raio de cobertura deriva da tolerância de medição, do erro do sensor e do gradiente térmico, e a cobertura respeita linha de visada e exclusões junto a portas e balcões térmicos. O modelo de programação inteira binária foi implementado em Python com PuLP e resolvido pelo solver CBC. Com 10 sensores SHT31, a solução ótima cobre 75,1% da exposição ponderada e 90,3% das mesas; 23 sensores atingem o máximo alcançável, 98,4%. A relaxação linear já foi inteira em 13 dos 23 orçamentos, com folga máxima de 0,47 ponto percentual, e só nos demais o CBC precisou ramificar (até 100 nós). A solução exata superou uma heurística construtiva gulosa (1,6 ponto a mais em média), a mesma heurística seguida de busca local por troca (1,2 ponto), um agrupamento K-Means da literatura (5,3 pontos) e uma escolha manual do grupo (7,3 pontos com 12 sensores). O sensor DHT22, mais barato e menos preciso, exigiria 23 sensores para igualar a cobertura de 10 SHT31.", { semRecuo: true }),
   P("**Palavras-chave:** localização de cobertura máxima; programação inteira; relaxação linear; heurísticas; posicionamento de sensores; restaurante universitário.", { semRecuo: true }),
   quebra(),
 ];
@@ -251,26 +252,30 @@ const experimentos = [
   ], [800, 1400, 1400, 1800, 2000, 1670], { destacar: ["10"] }),
   ...figura("f_curva_pareto", "Cobertura total e por zona em função do número de sensores; a linha pontilhada marca o valor do LSCP (23 sensores).", 560),
   H3("Relaxação linear e branch-and-bound"),
-  P("A Tabela 5 compara, para cada orçamento, o valor da relaxação linear (equação 7) com o ótimo inteiro. Em **13 dos 23** orçamentos (*p* = 1 a 11, 20 e 22) a relaxação já saiu inteira, sem nenhuma variável fracionária: o simplex encontrou diretamente a solução ótima, e o CBC resolveu o MCLP em cerca de 0,3 s. Nos demais, a relaxação espalhou o orçamento em dezenas de variáveis fracionárias (por exemplo, 69 valores de *x* entre 0 e 1 com *p* = 13), e o CBC precisou ramificar: o tempo médio subiu para 5,5 s, com máximo de 10,9 s em *p* = 18. Mesmo assim, a folga entre a relaxação e o ótimo foi pequena, de no máximo **0,47 ponto percentual**, o que indica uma formulação forte e explica por que o *branch-and-bound* converge rápido."),
-  ...tabela("Relaxação linear e ótimo inteiro (cenário E2)", ["p", "Relaxação (limite)", "Ótimo inteiro", "Folga (p.p.)", "x fracionários", "Tempo do MCLP (s)"], [
-    ["5", "46,23%", "46,23%", "0,00", "0", "0,36"],
-    ["10", "75,10%", "75,10%", "0,00", "0", "0,34"],
-    ["11", "78,37%", "78,37%", "0,00", "0", "0,39"],
-    ["12", "81,16%", "80,85%", "0,31", "69", "5,57"],
-    ["13", "83,82%", "83,35%", "0,47", "69", "8,39"],
-    ["15", "88,63%", "88,24%", "0,39", "100", "6,13"],
-    ["17", "92,77%", "92,39%", "0,38", "102", "8,14"],
-    ["18", "94,54%", "94,23%", "0,31", "84", "10,89"],
-    ["19", "96,07%", "96,01%", "0,06", "82", "1,41"],
-    ["20", "97,17%", "97,17%", "0,00", "0", "0,27"],
-    ["23", "98,42%", "98,42%", "0,00", "38", "0,23"],
-  ], [800, 1700, 1500, 1400, 1600, 2070], { destacar: ["13"] }),
-  P("Com *p* = 23, a relaxação tem variáveis fracionárias mas o mesmo valor do ótimo: há soluções fracionárias e inteiras empatadas, e o CBC encontra uma inteira sem esforço."),
+  P("A Tabela 5 compara, para cada orçamento, o valor da relaxação linear (equação 7) com o ótimo inteiro e mostra quantos nós o CBC explorou na árvore de *branch-and-bound*, lidos do registro (*log*) do solver. Em **13 dos 23** orçamentos (*p* = 1 a 11, 20 e 22) a relaxação já saiu inteira, sem nenhuma variável fracionária: o simplex encontrou diretamente a solução ótima, o CBC não explorou nenhum nó e resolveu o MCLP em cerca de 0,3 s."),
+  P("Nos demais, a relaxação espalha o orçamento em frações. A Figura 5 mostra isso para *p* = 13: em vez de 13 sensores inteiros, a relaxação distribui o valor 13 por **69 locais**, todos fracionários e nenhum acima de 0,62, colocando “pedaços” de sensor em quase todas as regiões do salão. Essa solução cobre 83,82%, mais que qualquer solução inteira, mas não é instalável. O *branch-and-bound* precisou de 78 nós para chegar à solução inteira da direita (83,35%)."),
+  ...figura("f_relax_planta", "Relaxação linear com p = 13 (esquerda): cada círculo é um local com xⱼ > 0, com tamanho e cor proporcionais ao valor. À direita, a solução ótima inteira com os mesmos 13 sensores, encontrada pelo branch-and-bound.", 600),
+  P("A Figura 6 resume o esforço do solver em todos os orçamentos. A ramificação aparece só onde a relaxação é fracionária: de *p* = 12 a 18 foram explorados de 20 a 100 nós, e o tempo médio subiu para 5,5 s, com máximo de 10,9 s em *p* = 18. Em *p* = 19, 21 e 23, a relaxação também é fracionária, mas o CBC fechou a folga já no nó raiz, com cortes ou com uma solução inteira de valor igual ao limite, sem ramificar. Em todos os casos, a folga entre a relaxação e o ótimo foi pequena, de no máximo **0,47 ponto percentual**, o que indica uma formulação forte e explica por que a árvore de busca fica pequena (no máximo 100 nós, num modelo com 1.140 variáveis binárias)."),
+  ...tabela("Relaxação linear, ótimo inteiro e esforço do branch-and-bound (cenário E2)", ["p", "Relaxação (limite)", "Ótimo inteiro", "Folga (p.p.)", "x fracionários", "Nós do B&B", "Tempo do MCLP (s)"], [
+    ["5", "46,23%", "46,23%", "0,00", "0", "0", "0,36"],
+    ["10", "75,10%", "75,10%", "0,00", "0", "0", "0,34"],
+    ["11", "78,37%", "78,37%", "0,00", "0", "0", "0,39"],
+    ["12", "81,16%", "80,85%", "0,31", "69", "26", "5,57"],
+    ["13", "83,82%", "83,35%", "0,47", "69", "78", "8,39"],
+    ["15", "88,63%", "88,24%", "0,39", "100", "32", "6,13"],
+    ["17", "92,77%", "92,39%", "0,38", "102", "74", "8,14"],
+    ["18", "94,54%", "94,23%", "0,31", "84", "100", "10,89"],
+    ["19", "96,07%", "96,01%", "0,06", "82", "0", "1,41"],
+    ["20", "97,17%", "97,17%", "0,00", "0", "0", "0,27"],
+    ["23", "98,42%", "98,42%", "0,00", "38", "0", "0,23"],
+  ], [700, 1500, 1400, 1150, 1400, 1300, 1620], { destacar: ["13"] }),
+  ...figura("f_nos_bb", "Nós explorados pelo branch-and-bound do CBC (barras) e tempo de solução do MCLP (linha) por número de sensores; os quadrados na base indicam se a relaxação linear foi inteira (cinza) ou fracionária (laranja).", 560),
+  P("A contagem de nós vem de uma segunda execução dos mesmos modelos com o registro do CBC ativado; os tempos da tabela são os da execução do cenário E2."),
   H3("Comparação com o K-Means"),
-  P("O método de Qin *et al.* (2023) foi reproduzido em versão ponderada: os pontos de demanda são agrupados por K-Means, com pesos *aᵢ* e inicialização K-Means++, e cada centroide é deslocado para o candidato válido mais próximo ainda não escolhido. A solução é avaliada com as mesmas regras de cobertura do MCLP. O MCLP superou o K-Means em todos os orçamentos, com distância média de **5,3 pontos percentuais** e máxima de 9,6 pontos com *p* = 3. A diferença se explica pelo critério: o K-Means minimiza a distância dos pontos ao centro do grupo, e não a cobertura dentro do raio, e por isso tende a pôr sensores sobre corredores entre áreas de mesas (Figura 5)."),
+  P("O método de Qin *et al.* (2023) foi reproduzido em versão ponderada: os pontos de demanda são agrupados por K-Means, com pesos *aᵢ* e inicialização K-Means++, e cada centroide é deslocado para o candidato válido mais próximo ainda não escolhido. A solução é avaliada com as mesmas regras de cobertura do MCLP. O MCLP superou o K-Means em todos os orçamentos, com distância média de **5,3 pontos percentuais** e máxima de 9,6 pontos com *p* = 3. A diferença se explica pelo critério: o K-Means minimiza a distância dos pontos ao centro do grupo, e não a cobertura dentro do raio, e por isso tende a pôr sensores sobre corredores entre áreas de mesas (Figura 7)."),
   ...figura("f_kmeans_plantas", "Solução ótima (esquerda) e do K-Means com ajuste aos candidatos (direita) para p = 10; os X vermelhos são os centroides brutos.", 600),
   H3("Heurísticas construtiva e de melhoria"),
-  P("Para avaliar heurísticas clássicas, foi implementada a heurística **construtiva gulosa** de Church e ReVelle (1974): a cada passo, instala-se o sensor que mais aumenta o peso coberto, até completar *p* sensores. Em seguida, uma heurística de **melhoria por troca** (busca local 1-*swap*, de melhor melhoria) testa substituir cada sensor escolhido por cada candidato livre e aplica a troca que mais aumenta a cobertura, repetindo até que nenhuma troca melhore a solução (ótimo local). A Tabela 6 e a Figura 6 comparam essas heurísticas com o ótimo e com o K-Means."),
+  P("Para avaliar heurísticas clássicas, foi implementada a heurística **construtiva gulosa** de Church e ReVelle (1974): a cada passo, instala-se o sensor que mais aumenta o peso coberto, até completar *p* sensores. Em seguida, uma heurística de **melhoria por troca** (busca local 1-*swap*, de melhor melhoria) testa substituir cada sensor escolhido por cada candidato livre e aplica a troca que mais aumenta a cobertura, repetindo até que nenhuma troca melhore a solução (ótimo local). A Tabela 6 e a Figura 8 comparam essas heurísticas com o ótimo e com o K-Means."),
   ...tabela("Cobertura do ótimo e das heurísticas (cenário E3)", ["p", "MCLP (ótimo)", "Guloso", "Guloso + troca", "Trocas", "K-Means"], [
     ["3", "28,74%", "28,74%", "28,74%", "0", "19,18%"],
     ["6", "54,04%", "53,44%", "53,49%", "1", "47,76%"],
@@ -285,7 +290,7 @@ const experimentos = [
   ...figura("f_relax_heur", "Esquerda: cobertura da relaxação linear, do ótimo e das heurísticas por número de sensores. Direita: distância de cada heurística ao ótimo e folga da relaxação (barras), em pontos percentuais.", 600),
   P("O guloso acertou o ótimo de *p* = 1 a 5 e ficou, em média, **1,6 ponto** abaixo dele (máximo de 3,6 pontos); a busca local reduziu essa distância para **1,2 ponto** em média (máximo de 2,4), com no máximo 8 trocas e menos de 0,05 s por orçamento. As duas superaram o K-Means em todos os orçamentos, porque, ao contrário dele, avaliam diretamente a cobertura dentro do raio. A distância das heurísticas cresce com *p*: com muitos sensores, as escolhas feitas no começo da construção gulosa limitam as seguintes, e trocar um sensor por vez não basta para desfazê-las. Nenhuma heurística atingiu o ótimo para *p* ≥ 6, e o ganho do método exato custa poucos segundos."),
   H3("Comparação com uma escolha manual"),
-  P("Antes de ver os resultados do modelo, o grupo marcou 12 posições que considerava boas, sem otimização: o centro das alas, a faixa sul, as colunas centrais e as entradas. Essas posições foram avaliadas exatamente onde foram marcadas, com as mesmas regras, e comparadas ao K-Means e ao MCLP com *p* = 12 (Tabela 7 e Figura 7). O ótimo cobre **7,3 pontos percentuais** a mais que a escolha manual, cerca de 10% a mais; a maior diferença está na fila diante dos balcões, com 6% de cobertura na escolha intuitiva contra 34% no ótimo, que posiciona dois sensores próximos à fila e ao balcão em U. Com 12 sensores, a heurística gulosa com troca (79,8%) também supera a escolha manual."),
+  P("Antes de ver os resultados do modelo, o grupo marcou 12 posições que considerava boas, sem otimização: o centro das alas, a faixa sul, as colunas centrais e as entradas. Essas posições foram avaliadas exatamente onde foram marcadas, com as mesmas regras, e comparadas ao K-Means e ao MCLP com *p* = 12 (Tabela 7 e Figura 9). O ótimo cobre **7,3 pontos percentuais** a mais que a escolha manual, cerca de 10% a mais; a maior diferença está na fila diante dos balcões, com 6% de cobertura na escolha intuitiva contra 34% no ótimo, que posiciona dois sensores próximos à fila e ao balcão em U. Com 12 sensores, a heurística gulosa com troca (79,8%) também supera a escolha manual."),
   ...tabela("Escolha manual, K-Means e MCLP com p = 12", ["Método", "Cobertura (malha 1 m)", "Cobertura (malha 0,5 m)", "Mesas", "Fila e serviço"], [
     ["Escolha do grupo", "73,6%", "74,3%", "86,3%", "6,0%"],
     ["K-Means", "77,6%", "80,0%", "92,0%", "16,0%"],
@@ -293,7 +298,7 @@ const experimentos = [
   ], [2470, 1800, 1800, 1500, 1500], { destacar: ["MCLP (ótimo)"] }),
   ...figura("f_manual_plantas", "Doze sensores escolhidos pelo grupo (esquerda), pelo K-Means (centro) e pelo MCLP (direita).", 600),
   H3("Sensibilidade ao tipo de sensor"),
-  P("O DHT22 é mais barato, mas tem erro típico de ±0,5 °C. Pela equação do raio, a parcela da tolerância que sobra para a variação espacial cai de 0,8 °C para 0,5 °C, e todos os raios ficam multiplicados por 0,625: 2,5 m nas mesas e 1,43 m perto dos balcões. A Tabela 8 mostra o efeito. Com 10 sensores, a cobertura cai de 75,1% para 39,8%, e o DHT22 precisa de 23 sensores para igualar os 75% de 10 SHT31. Assim, o sensor mais preciso compensa se cada ponto de medição com ele custar menos de 2,3 vezes o ponto com DHT22; como a placa ESP32 e a instalação entram nos dois casos, essa condição tende a ser satisfeita. A Figura 8 mostra a solução com 10 DHT22."),
+  P("O DHT22 é mais barato, mas tem erro típico de ±0,5 °C. Pela equação do raio, a parcela da tolerância que sobra para a variação espacial cai de 0,8 °C para 0,5 °C, e todos os raios ficam multiplicados por 0,625: 2,5 m nas mesas e 1,43 m perto dos balcões. A Tabela 8 mostra o efeito. Com 10 sensores, a cobertura cai de 75,1% para 39,8%, e o DHT22 precisa de 23 sensores para igualar os 75% de 10 SHT31. Assim, o sensor mais preciso compensa se cada ponto de medição com ele custar menos de 2,3 vezes o ponto com DHT22; como a placa ESP32 e a instalação entram nos dois casos, essa condição tende a ser satisfeita. A Figura 10 mostra a solução com 10 DHT22."),
   ...tabela("Comparação entre os sensores SHT31 e DHT22", ["Indicador", "SHT31 (±0,2 °C)", "DHT22 (±0,5 °C)"], [
     ["Raio nas mesas / perto dos balcões", "4,0 m / 2,29 m", "2,5 m / 1,43 m"],
     ["Cobertura com 5 sensores", "46,2%", "20,7%"],
@@ -305,7 +310,7 @@ const experimentos = [
   ], [4270, 2400, 2400]),
   ...figura("f_dht22_p10", "Solução ótima com 10 sensores DHT22: raios menores deixam a maior parte do salão descoberta (39,8%).", 420),
   H3("Sensibilidade à malha e ao raio"),
-  P("Para avaliar o efeito da discretização, os cenários E6 e E7 resolveram o problema também com malha de 0,5 m. Como cada malha tem seus próprios pontos, todas as soluções foram avaliadas na malha de 0,5 m, com as mesmas regras (Tabela 9 e Figura 9). Refinar a malha alterou a cobertura em menos de 2 pontos percentuais e nem sempre para melhor: até *p* = 11, a solução ótima da malha de 1 m cobre um pouco mais que a da malha de 0,5 m, porque as posições da malha de 1 m não fazem parte dos candidatos da malha de 0,5 m e cada modelo é ótimo apenas para a sua discretização. Com o raio pela metade, a cobertura cai cerca de três vezes, e a vantagem relativa do ótimo sobre o K-Means sobe de cerca de 20% para cerca de 40%: com raios pequenos há menos sobreposição para compensar posicionamentos ruins."),
+  P("Para avaliar o efeito da discretização, os cenários E6 e E7 resolveram o problema também com malha de 0,5 m. Como cada malha tem seus próprios pontos, todas as soluções foram avaliadas na malha de 0,5 m, com as mesmas regras (Tabela 9 e Figura 11). Refinar a malha alterou a cobertura em menos de 2 pontos percentuais e nem sempre para melhor: até *p* = 11, a solução ótima da malha de 1 m cobre um pouco mais que a da malha de 0,5 m, porque as posições da malha de 1 m não fazem parte dos candidatos da malha de 0,5 m e cada modelo é ótimo apenas para a sua discretização. Com o raio pela metade, a cobertura cai cerca de três vezes, e a vantagem relativa do ótimo sobre o K-Means sobe de cerca de 20% para cerca de 40%: com raios pequenos há menos sobreposição para compensar posicionamentos ruins."),
   ...tabela("Cobertura com p = 10 avaliada na malha de 0,5 m", ["Cenário", "MCLP 1,0 m", "MCLP 0,5 m", "K-Means 1,0 m", "K-Means 0,5 m"], [
     ["Raio original (4 m)", "77,9%", "77,1%", "75,8%", "74,4%"],
     ["Raio pela metade (2 m)", "26,3%", "26,6%", "21,5%", "20,7%"],
@@ -328,7 +333,7 @@ const experimentos = [
 const conclusoes = [
   H1("5 Conclusões"),
   P("Este trabalho formulou o posicionamento de sensores de temperatura no salão de refeições do RU da UFSCar como um Problema de Localização de Cobertura Máxima e o resolveu de forma exata. A modelagem traduziu elementos físicos e normativos (tolerância de medição, erro do sensor, gradiente térmico, linha de visada e afastamento de portas e fontes de calor) em parâmetros e conjuntos de um modelo de programação inteira, mantendo a formulação clássica de Church e ReVelle (1974)."),
-  P("Os resultados mostram que 10 sensores SHT31 bem posicionados cobrem 75,1% da exposição ponderada e 90% das mesas, e que 23 sensores atingem o máximo alcançável. A relaxação linear do modelo foi inteira em 13 dos 23 orçamentos e ficou a no máximo 0,47 ponto do ótimo nos demais, o que explica os tempos de solução de poucos segundos: o *branch-and-bound* só trabalha quando a relaxação é fracionária. A otimização exata superou todas as alternativas testadas: a heurística gulosa (1,6 ponto a menos em média), a gulosa com busca local por troca (1,2 ponto), o agrupamento K-Means (5,3 pontos) e a escolha intuitiva do grupo (7,3 pontos com 12 sensores). As heurísticas que avaliam a cobertura diretamente ficaram bem mais perto do ótimo que o K-Means. A análise de sensibilidade mostrou que a escolha do sensor pesa mais que a resolução da malha: o DHT22 exigiria 2,3 vezes mais pontos de medição para a mesma cobertura, enquanto a malha mais fina mudou a cobertura em menos de 2 pontos a um custo 13 vezes maior. Como proposta prática, recomenda-se começar com 8 a 10 sensores SHT31 com ESP32 nas posições indicadas pelo modelo, acompanhar as leituras num painel e usar as medições para recalibrar o modelo."),
+  P("Os resultados mostram que 10 sensores SHT31 bem posicionados cobrem 75,1% da exposição ponderada e 90% das mesas, e que 23 sensores atingem o máximo alcançável. A relaxação linear do modelo foi inteira em 13 dos 23 orçamentos e ficou a no máximo 0,47 ponto do ótimo nos demais, o que explica os tempos de solução de poucos segundos: o *branch-and-bound* só ramificou quando a relaxação era fracionária, e mesmo assim explorou no máximo 100 nós. A otimização exata superou todas as alternativas testadas: a heurística gulosa (1,6 ponto a menos em média), a gulosa com busca local por troca (1,2 ponto), o agrupamento K-Means (5,3 pontos) e a escolha intuitiva do grupo (7,3 pontos com 12 sensores). As heurísticas que avaliam a cobertura diretamente ficaram bem mais perto do ótimo que o K-Means. A análise de sensibilidade mostrou que a escolha do sensor pesa mais que a resolução da malha: o DHT22 exigiria 2,3 vezes mais pontos de medição para a mesma cobertura, enquanto a malha mais fina mudou a cobertura em menos de 2 pontos a um custo 13 vezes maior. Como proposta prática, recomenda-se começar com 8 a 10 sensores SHT31 com ESP32 nas posições indicadas pelo modelo, acompanhar as leituras num painel e usar as medições para recalibrar o modelo."),
   H2("Limitações"),
   B("O modelo é bidimensional e estático: avalia um plano a 1,1 m e não considera a variação vertical nem a variação ao longo do dia. Um sensor suspenso do teto ficaria, na prática, a 2–2,5 m de altura."),
   B("Os pesos, a tolerância e os gradientes térmicos são premissas, e os valores de erro dos sensores são os típicos informados pelos fabricantes."),
@@ -360,9 +365,9 @@ const referencias = [H1("Referências"),
 // ---------- documento ----------
 const pagina = { size: { width: 11906, height: 16838 }, margin: { top: 1418, right: 1418, bottom: 1418, left: 1418 } };
 const doc = new Document({
-  creator: "[Grupo SME0510]",
+  creator: "Renan Correia Monteiro Soares; Vitor Alexandre Garcia Vaz",
   title: "Posicionamento ótimo de sensores de temperatura no RU da UFSCar",
-  description: "Relatório final do projeto de SME0510 – Pesquisa Operacional",
+  description: "Relatório final do projeto de SME0510 – Introdução à Pesquisa Operacional (2026)",
   styles: {
     default: { document: { run: { font: FONTE, size: 22 } } },
     paragraphStyles: [

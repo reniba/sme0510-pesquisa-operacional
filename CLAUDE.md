@@ -8,12 +8,10 @@ Course project for SME0510 (Pesquisa Operacional, USP São Carlos). It finds opt
 
 **The current main scenario is `salao`:** the dining hall of the UFSCar São Carlos university restaurant (RU), with SHT31 sensors that can be hung from the ceiling anywhere on a 1 m grid. Its full modeling rules (sets, parameters, numbered constraints, assumptions, results) are in `docs/regras_modelagem_salao.md`; keep that file in sync when the salão model changes. `results/` holds only salão outputs: `results/salao/` (SHT31, main), `results/salao_raio050/` (half radius) and `results/salao_raio062/` (DHT22, `--fator-raio 0.625`). The `lab` and `ru` scenarios still run, but their outputs were deliberately removed.
 
-There are two report versions, each built by its own docx-js script:
-- `docs/relatorio_sme0510_sensores_ru_v0.docx`, from `docs/relatorio_fonte/gerar_relatorio.js`;
-- `docs/relatorio_sme0510_sensores_ru_v2.docx`, from `gerar_relatorio_v2.js`. It is v0 plus the LP relaxation drawn on the plan (p = 13) and the CBC branch-and-bound node counts, which come from `main.py --cenario salao --analise-bb`.
+The final report (the delivered version) is `docs/relatorio_sme0510_sensores_ru_v2.docx`, built by `docs/relatorio_fonte/gerar_relatorio.js` (docx-js). It includes the LP relaxation drawn on the plan (p = 13) and the CBC branch-and-bound node counts, which come from `main.py --cenario salao --analise-bb`. The earlier v0 report and its script were removed; they remain in git history.
 - **Regenerate:** run `.venv/bin/python docs/relatorio_fonte/preparar_figuras.py`, then `cd docs/relatorio_fonte && npm install && node gerar_relatorio.js`. `node_modules/`, `fig/` and the lock file are git-ignored.
 - **Numbers are hard-coded** in the script, copied from the CSVs in `results/`. If the model changes, rerun the experiments and update the script, the README and `docs/regras_modelagem_salao.md` together.
-- **Verification:** no LibreOffice here, so the .docx is checked with the docx skill's `validate.py` (needs `defusedxml` and `lxml`), not by rendering. Author names are still placeholders (`[Nome 1]`…).
+- **Verification:** no LibreOffice here, so the .docx is checked with the docx skill's `validate.py` (needs `defusedxml` and `lxml`), not by rendering. The cover lists the authors (Renan Correia Monteiro Soares, 14605661; Vitor Alexandre Garcia Vaz, 14611432) and the teacher (Profa. Maristela Oliveira dos Santos) for SME0510 – Introdução à Pesquisa Operacional (2026).
 
 The final deliverable is a written report (5–30 pages: abstract, introduction, literature review, mathematical model with numbered constraints, computational experiments, conclusions). Reference papers live in `articles/`; the RU floor plan, sections and elevations (Graco Projetos) are in `img/`.
 
